@@ -206,8 +206,7 @@ def modified_epigraph_index(X: FDataGrid) -> NDArrayFloat:
             -X.data_matrix,
             method="max",
             axis=0,
-        )
-        - 1,
+        ) - 1,
     )
 
     return (
@@ -314,7 +313,7 @@ def geometric_median(
     distances = metric(X, median)
 
     while True:
-        zero_distances = distances == 0
+        zero_distances = (distances == 0)
         n_zeros = np.sum(zero_distances)
         weights_new = (
             (1 / distances) / np.sum(1 / distances)
@@ -395,8 +394,6 @@ def individual_observation_mean(X: FData) -> NDArrayFloat:
     Returns:
         A 1D array containing the integrated mean of each observation.
 
-    Raises:
-        TypeError: If `X` is not a supported FData type.
     """
     return average_function_value(X)
 
@@ -426,8 +423,6 @@ def grand_mean(X: FData) -> NDArrayFloat:
     Returns:
         A scalar representing the grand mean of all functions.
 
-    Raises:
-        TypeError: If `X` is not a supported FData type.
     """
     individual_mean = average_function_value(X)
 
@@ -464,8 +459,6 @@ def root_integrated_sample_variance(
     Returns:
         A 1D NumPy array with the scaling factor for each component.
 
-    Raises:
-        TypeError: If `X` is not a supported FData type.
     """
     if isinstance(X, FDataGrid):
         x_minus_mean = X - X.mean()

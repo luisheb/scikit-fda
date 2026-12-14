@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from functools import singledispatch
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Self, TypeVar
 
-import numpy as np
 from sklearn.utils.validation import check_is_fitted as sklearn_check_is_fitted
 
 from skfda.representation import FData, FDataBasis, FDataGrid
@@ -14,15 +13,16 @@ from .._utils import function_to_fdatabasis
 from .._utils._sklearn_adapter import BaseEstimator, InductiveTransformerMixin
 from ..exploratory import stats
 from ..misc.validation import check_fdata_same_kind
-from ..typing._numpy import NDArrayFloat
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from ..typing._numpy import NDArrayFloat
+
 T = TypeVar("T", bound=FDataGrid | FDataBasis)
 
 
-class CenterScaler(BaseEstimator, InductiveTransformerMixin[T, T, Any]):
+class CustomScaler(BaseEstimator, InductiveTransformerMixin[T, T, object]):
     """
     Transformer for centering and scaling functional data.
 
@@ -49,13 +49,13 @@ class CenterScaler(BaseEstimator, InductiveTransformerMixin[T, T, Any]):
     def __init__(
         self,
         *,
-        center: Callable[[T], NDArrayFloat | T] | T | NDArrayFloat | None,
-        scale: Callable[[T], NDArrayFloat | T] | T | NDArrayFloat | None,
+        center: Callable[[T], T] | T | None,
+        scale: Callable[[T], T] | T | None,
     ) -> None:
         self.center = center
         self.scale = scale
 
-    def fit(self, X: T, y: Any | None = None) -> CenterScaler:  # noqa: ANN401, ARG002
+    def fit(self, X: T, y: object = None) -> Self:  # noqa: ARG002
         """
         Compute and store the centering and scaling parameters.
 
@@ -66,8 +66,16 @@ class CenterScaler(BaseEstimator, InductiveTransformerMixin[T, T, Any]):
         Returns:
             self : Fitted transformer.
         """
-        self.center_ = self.center(X) if callable(self.center) else self.center
-        self.scale_ = self.scale(X) if callable(self.scale) else self.scale
+        self.center_ = (
+            self.center
+            if self.center is None or isinstance(self.center, FData)
+            else self.center(X)
+        )
+        self.scale_ = (
+            self.scale
+            if self.scale is None or isinstance(self.scale, FData)
+            else self.scale(X)
+        )
         return self
 
     def transform(self, X: T) -> T:
@@ -87,9 +95,9 @@ class CenterScaler(BaseEstimator, InductiveTransformerMixin[T, T, Any]):
 @singledispatch
 def _transform(
     X: T,
-    center: FData | NDArrayFloat | None,
-    scale: FData | NDArrayFloat | None,
-) -> FData:
+    center: T | None,
+    scale: T | None,
+) -> T:
     msg = f"transform not implemented for type {type(X)}"
     raise NotImplementedError(msg)
 
@@ -97,30 +105,24 @@ def _transform(
 @_transform.register
 def _transform_fdatagrid(
     X: FDataGrid,
-    center: FData | NDArrayFloat | None,
-    scale: FData | NDArrayFloat | None,
+    center: FDataGrid | None,
+    scale: FDataGrid | None,
 ) -> FDataGrid:
     result = X.copy()
 
     if center is not None:
-        if isinstance(center, FDataGrid):
-            check_fdata_same_kind(X, center)
-            if center.n_samples > 1:
-                msg = "Cannot center with more than one sample"
-                raise ValueError(msg)
-            result = result - center
-        else:
-            result.data_matrix = result.data_matrix - np.asarray(center)
+        check_fdata_same_kind(X, center)
+        if center.n_samples > 1:
+            msg = "Cannot center with more than one sample"
+            raise ValueError(msg)
+        result = result - center
 
     if scale is not None:
-        if isinstance(scale, FDataGrid):
-            check_fdata_same_kind(X, scale)
-            if scale.n_samples > 1:
-                msg = "Cannot scale with more than one sample"
-                raise ValueError(msg)
-            result = result / scale
-        else:
-            result.data_matrix = result.data_matrix / np.asarray(scale)
+        check_fdata_same_kind(X, scale)
+        if scale.n_samples > 1:
+            msg = "Cannot scale with more than one sample"
+            raise ValueError(msg)
+        result = result / scale
 
     return result
 
@@ -128,46 +130,36 @@ def _transform_fdatagrid(
 @_transform.register
 def _transform_fdatabasis(
     X: FDataBasis,
-    center: FData | NDArrayFloat | None,
-    scale: FData | NDArrayFloat | None,
+    center: FDataBasis | None,
+    scale: FDataBasis | None,
 ) -> FDataBasis:
     result = X.copy()
 
     if center is not None:
-        if isinstance(center, FDataBasis):
-            check_fdata_same_kind(X, center)
-            if center.n_samples > 1:
-                msg = "Cannot center with more than one sample"
-                raise ValueError(msg)
-            result = result - center
-        else:
-            result = function_to_fdatabasis(
-                lambda x: (result(x) - np.asarray(center)),
-                new_basis=result.basis,
-            )
+        check_fdata_same_kind(X, center)
+        if center.n_samples > 1:
+            msg = "Cannot center with more than one sample"
+            raise ValueError(msg)
+        result = result - center
 
     if scale is not None:
-        if isinstance(scale, FDataBasis):
-            check_fdata_same_kind(X, scale)
-            if scale.n_samples > 1:
-                msg = "Cannot scale with more than one sample"
-                raise ValueError(msg)
-            result = function_to_fdatabasis(
-                lambda x: (result(x) / scale(x)),
-                new_basis=result.basis,
-            )
-        else:
-            result = function_to_fdatabasis(
-                lambda x: (result(x) / np.asarray(scale)),
-                new_basis=result.basis,
-            )
+        check_fdata_same_kind(X, scale)
+        if scale.n_samples > 1:
+            msg = "Cannot scale with more than one sample"
+            raise ValueError(msg)
+
+        def scale_function(x: NDArrayFloat) -> NDArrayFloat:
+            return result(x) / scale(x)
+
+        result = function_to_fdatabasis(
+            scale_function,
+            new_basis=result.basis,
+        )
 
     return result
 
 
-class StandardScaler(
-    CenterScaler,
-):
+class StandardScaler(CustomScaler[T]):
     """
     Standardize functional data by centering and scaling.
 
@@ -197,16 +189,13 @@ class StandardScaler(
     ) -> None:
         self.with_mean = with_mean
         self.with_std = with_std
-        self.correction_ = correction
-
-        self.mean_: FData | None = None
-        self.scale_: FData | None = None
+        self.correction = correction
 
     def fit(
         self,
         X: T,
-        y: Any | None = None,  # noqa: ANN401, ARG002
-    ) -> StandardScaler:
+        y: object = None,  # noqa: ARG002
+    ) -> Self:
         """
         Compute mean and standard deviation of the functional data.
 
@@ -216,11 +205,13 @@ class StandardScaler(
 
         Returns:
             self : Fitted StandardScaler with computed `center_` and `scale_`.
+
         """
         self.center_ = None if not self.with_mean else stats.mean(X)
+        self.mean_ = self.center_  # Alias to have similar API to scikit-learn
         self.scale_ = (
             None
             if not self.with_std
-            else stats.std(X, correction=self.correction_)
+            else stats.std(X, correction=self.correction)
         )
         return self

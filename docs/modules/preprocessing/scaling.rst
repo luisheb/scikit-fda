@@ -21,7 +21,7 @@ seamlessly integrated into machine learning pipelines.
 
 The two main classes offered are
 :class:`~skfda.preprocessing.scaler.StandardScaler` and
-:class:`~skfda.preprocessing.scaler.CenterScaler`.
+:class:`~skfda.preprocessing.scaler.CustomScaler`.
 The former computes the empirical mean and standard deviation, while the
 latter allows more flexible definitions of centering and scaling
 transformations.
@@ -42,7 +42,7 @@ callable.
 .. autosummary::
    :toctree: autosummary
 
-   skfda.preprocessing.scaler.CenterScaler
+   skfda.preprocessing.scaler.CustomScaler
 
 Standardization
 ---------------
@@ -69,7 +69,7 @@ evaluation and re-projection into the original basis. For discretized data,
 direct operations on the data matrix are performed.
 
 Custom transformations can be defined by passing functions to the ``center``
-and ``scale`` parameters of :class:`~skfda.preprocessing.scaler.CenterScaler`.
+and ``scale`` parameters of :class:`~skfda.preprocessing.scaler.CustomScaler`.
 
 References
 ----------
